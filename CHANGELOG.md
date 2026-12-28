@@ -1,3 +1,7 @@
+## [2.4.0-rc.1]
+
+Optional local DingTalk Mission Control preview. See releases/v2.4.0-rc.1.md.
+
 # Changelog
 
 ## [2.3.1] - 2026-09-23

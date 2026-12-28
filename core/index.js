@@ -17,6 +17,7 @@ const { autoSyncSddAgentToFlowMind } = require('./sdd-agent-sync');
 const { inferSourceContext } = require('./source-inference');
 const { analyzeOffline } = require('./offline-analysis');
 const { buildSkillAvailability } = require('./skill-availability');
+const { routeRequest } = require('./task-routing');
 const {
   createLearningResponse,
   createSkillError,
@@ -257,6 +258,7 @@ class FlowMind {
       // 8. Format and return
       const formatted = this.formatResult(summary || result, {
         skill: skill.name,
+        executionStatus: isErrorResultPayload(result) ? 'failed' : 'completed',
         duration: Date.now() - startTime,
         sceneMatch: sceneMatch,
         intent: intent,
@@ -867,6 +869,15 @@ class FlowMind {
         .sort((left, right) => (Number(right.score) || 0) - (Number(left.score) || 0))[0]?.skill || null;
       this.lastSkillRoute = aiAttempted ? 'ai+rules' : 'rules';
       return selected;
+    }
+
+    // A unique, ready match from skill metadata provides a deterministic
+    // fallback when no AI provider or explicit trigger selected a skill.
+    const readiness = this.getSkillAvailability().skills;
+    const matches = routeRequest(input, aiCandidateList, readiness);
+    if (matches[0]?.available && (matches.length === 1 || matches[0].score > matches[1].score)) {
+      this.lastSkillRoute = 'semantic';
+      return this.skills.get(matches[0].name);
     }
 
     this.lastSkillRoute = aiAttempted ? 'ai' : 'rules';

@@ -8,6 +8,9 @@ const execFileAsync = promisify(execFile);
 
 const SECRET_PATTERNS = [
   { name: 'npm token', pattern: /npm_[A-Za-z0-9]{20,}/ },
+  { name: 'GitHub token', pattern: /gh(?:p|o|u|s|r)_[A-Za-z0-9]{30,}/ },
+  { name: 'AWS access key', pattern: /(?:AKIA|ASIA)[A-Z0-9]{16}/ },
+  { name: 'credential URL', pattern: /(?:postgres(?:ql)?|mongodb(?:\+srv)?|mysql|redis):\/\/[^\s/@:]+:[^\s/@]+@/i },
   { name: 'generic bearer token', pattern: /Bearer\s+[A-Za-z0-9._-]{24,}/i },
   { name: 'private key', pattern: /-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----/ }
 ];
@@ -356,13 +359,21 @@ async function runReleaseCheck(options = {}) {
     path.join(rootDir, 'package.json'),
     ...(await collectFilesForSecretScan(rootDir, ['docs', 'config']))
   ];
+  const oversizedPackedText = [];
   // Also scan the actual package payload for secrets (bounded by size).
   if (packedFiles.ok) {
     for (const packedPath of packedFiles.files) {
       if (!/\.(?:md|json|ya?ml|txt|js|jsx|cjs|mjs)$/i.test(packedPath)) continue;
-      const fullPath = path.join(rootDir, packedPath);
+      const fullPath = path.resolve(rootDir, packedPath);
+      if (!fullPath.startsWith(`${path.resolve(rootDir)}${path.sep}`)) {
+        oversizedPackedText.push(packedPath);
+        continue;
+      }
       const stat = await fs.stat(fullPath).catch(() => null);
-      if (!stat || stat.size > 512 * 1024) continue;
+      if (!stat || stat.size > 512 * 1024) {
+        oversizedPackedText.push(packedPath);
+        continue;
+      }
       secretTargets.push(fullPath);
     }
   }
@@ -433,6 +444,14 @@ async function runReleaseCheck(options = {}) {
           : `Company markers must move to local resources: ${companyMarkerFindings
               .map((item) => `${item.file} (${item.issue}: ${item.sample})`)
               .join(', ')}`
+    },
+    {
+      key: 'packed-text-coverage',
+      status: oversizedPackedText.length === 0 ? 'ok' : 'error',
+      message:
+        oversizedPackedText.length === 0
+          ? 'Every packed text file was included in the secret scan'
+          : `Packed text files were not scanned: ${oversizedPackedText.join(', ')}`
     },
     {
       key: 'secret-scan',

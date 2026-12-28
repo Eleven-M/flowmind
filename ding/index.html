@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width" /><title>钉钉 · Mission Control</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f6f9;
+      color: #152e42;
+      font: 15px/1.65 system-ui;
+    }
+    header {
+      background: #102f42;
+      color: white;
+      padding: 20px 5%;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    main {
+      margin: 32px auto;
+      width: min(1100px, 92%);
+    }
+    article,
+    nav {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    section {
+      flex: 1;
+      background: white;
+      border: 1px solid #dae3ea;
+      border-radius: 14px;
+      padding: 19px;
+      min-width: 160px;
+      margin-bottom: 16px;
+      overflow-wrap: anywhere;
+    }
+    small {
+      color: #617687;
+    }
+    strong {
+      display: block;
+      font-size: 28px;
+    }
+    button,
+    select,
+    input {
+      border: 1px solid #cad8df;
+      border-radius: 8px;
+      background: white;
+      padding: 9px;
+      color: inherit;
+      margin: 5px;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:hover,
+    .on {
+      background: #076e66;
+      color: white;
+    }
+    nav {
+      gap: 0;
+      margin: 20px 0;
+    }
+    p {
+      white-space: pre-wrap;
+    }
+    aside {
+      float: right;
+    }
+    b {
+      color: #076e66;
+    }
+    label {
+      display: inline-block;
+    }
+    hr {
+      border: 1px solid #eef2f6;
+    }
+  </style>
+  <header>
+    <aside>本机管理</aside>
+    ◈　Mission Control　 /　 钉钉
+  </header>
+  <main>
+    <article id="stats"></article>
+    <nav id="tabs"></nav>
+    <div id="body"></div>
+  </main>
+  <script>
+    let page = 0,
+      d,
+      room = '',
+      bot = 'DSH',
+      names = ['会话与问答', '机器人与群绑定', '工具箱授权', '接管策略', '审计记录', '系统设置'];
+    const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
+      el = (id) => document.getElementById(id),
+      val = (id) => el(id).value;
+    const time = (t) => (t ? new Date(t * 1000).toLocaleString() : '尚无记录');
+    async function load(x = {}) {
+      let res = await fetch('/', {
+        method: 'POST',
+        headers: { 'X-Mission': '1', 'X-Admin': sessionStorage.admin || '' },
+        body: JSON.stringify(x)
+      });
+      if (res.status === 401) {
+        let k = prompt('请输入本机管理口令（数据目录中的 admin 文件）');
+        if (k) {
+          sessionStorage.admin = k;
+          return load(x);
+        }
+        return;
+      }
+      if (!res.ok) return alert('操作失败，请检查绑定或服务状态');
+      d = await res.json();
+      draw();
+    }
+    function draw() {
+      let r = d.rooms.find((v) => v.id === room) || d.rooms[0] || {},
+        b = d.bots.find((v) => v.name === bot) || d.bots[0] || {},
+        jobs = d.jobs.filter((j) => j.room === r.id);
+      room = r.id;
+      bot = b.name;
+      el('stats').innerHTML = ['已发现 Bot', '群会话', '排队中', '待对账']
+        .map(
+          (x, i) =>
+            '<section><small>' +
+            x +
+            '</small><strong>' +
+            [
+              d.bots.length,
+              d.rooms.length,
+              d.jobs.filter((j) => j.state === 'queued').length,
+              d.jobs.filter((j) => j.state === 'unknown').length
+            ][i] +
+            '</strong></section>'
+        )
+        .join('');
+      el('tabs').innerHTML = names
+        .map(
+          (n, i) =>
+            '<button class="' + (i === page ? 'on' : '') + '" onclick="page=' + i + ';draw()">' + n + '</button>'
+        )
+        .join('');
+      let select = (id, a, f, v) =>
+        '<select id="' +
+        id +
+        '" onchange="' +
+        id +
+        '=this.value;draw()">' +
+        a
+          .map(
+            (z) => '<option value="' + esc(z[0]) + '" ' + (z[0] === v ? 'selected' : '') + '>' + esc(z[1]) + '</option>'
+          )
+          .join('') +
+        '</select>';
+      let s =
+        page < 4
+          ? '群会话 ' +
+            select(
+              'room',
+              d.rooms.map((x) => [x.id, x.tenant + ' / ' + x.cid]),
+              0,
+              room
+            )
+          : '';
+      if (page === 2 || page === 3)
+        s +=
+          ' Bot ' +
+          select(
+            'bot',
+            d.bots.map((x) => [x.name, x.name]),
+            0,
+            bot
+          );
+      if (page === 0)
+        s +=
+          '<p>绑定上下文　' +
+          esc(r.binding || '未绑定') +
+          '　当前处理　' +
+          esc(r.owner || '空闲') +
+          '　租约版本 ' +
+          (r.epoch || 0) +
+          '</p>' +
+          jobs
+            .map(
+              (j) =>
+                '<hr><small>' +
+                time(j.created) +
+                ' · ' +
+                esc(j.state) +
+                '</small><p>问　' +
+                esc(j.q) +
+                '</p><b>答　' +
+                esc(j.answer || '暂无回执') +
+                '</b>' +
+                (j.state === 'unknown'
+                  ? ['delivered', 'failed']
+                      .map(
+                        (a, i) =>
+                          "<button onclick=\"load({action:'reconcile',job:'" +
+                          j.id +
+                          "',state:'" +
+                          a +
+                          '\'})">' +
+                          ['已核实送达', '核实失败并关闭'][i] +
+                          '</button>'
+                      )
+                      .join('')
+                  : '')
+            )
+            .join('');
+      if (page === 1)
+        s +=
+          '<p>钉钉机器人　' +
+          esc(r.robot) +
+          '　绑定　' +
+          esc(r.binding) +
+          '</p><button onclick="load({action:\'discover\'})">刷新 Orca Bot</button>' +
+          d.bots
+            .map(
+              (z) =>
+                '<p>' +
+                esc(z.name) +
+                '　' +
+                (z.paused ? '暂停' : z.enabled ? '启用' : '关闭') +
+                '　' +
+                (z.registered ? '已注册' : '未注册') +
+                '　' +
+                esc(z.cap) +
+                '　心跳 ' +
+                time(z.beat) +
+                '</p>'
+            )
+            .join('');
+      if (page === 2)
+        s +=
+          '<p><label><input type=checkbox id=en ' +
+          (b.enabled ? 'checked' : '') +
+          '>全局启用该 Bot</label> 能力<input id=cap value="' +
+          esc(b.cap) +
+          '"><select id=lv>' +
+          ['禁止', '只读', '认领与转交', '含回复']
+            .map(
+              (a, i) =>
+                '<option value=' +
+                i +
+                ' ' +
+                (d.grants.some((g) => g.room === room && g.bot === bot && g.level === i) ? 'selected' : '') +
+                '>' +
+                a +
+                '</option>'
+            )
+            .join('') +
+          "</select><button onclick=\"load({action:'grant',room,bot,enabled:el('en').checked,cap:val('cap'),level:val('lv')})\">保存授权</button></p>";
+      if (page === 3)
+        s +=
+          '<p>当前 ' +
+          esc(r.mode) +
+          '　首选 ' +
+          esc(r.preferred) +
+          "　选择上方 Bot 后应用</p><button onclick=\"load({action:'mode',room,bot,mode:'observe'})\">仅观察</button><button onclick=\"load({action:'mode',room,bot,mode:'auto'})\">自动接管</button>";
+      if (page === 4)
+        s += d.audit
+          .map(
+            (a) => '<p>' + time(a.at) + ' · ' + esc(a.actor) + ' · ' + esc(a.action) + ' · ' + esc(a.target) + '</p>'
+          )
+          .join('');
+      if (page === 5)
+        s +=
+          '租约秒数 <input id=ttl type=number min=15 max=600 value=' +
+          Number(d.ttl) +
+          "><button onclick=\"load({action:'settings',ttl:val('ttl')})\">保存</button><p>旧收件箱状态统计</p>" +
+          d.old.map((z) => esc(z.v) + '　' + z.total).join('　');
+      el('body').innerHTML =
+        '<section><button style="float:right" onclick="load()">刷新</button><h2>' +
+        names[page] +
+        '</h2>' +
+        s +
+        '</section>';
+    }
+    load();
+  </script>
+</html>

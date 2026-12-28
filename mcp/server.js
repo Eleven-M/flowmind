@@ -12,6 +12,7 @@ const { TaskStore } = require('../core/task-store');
 const { WorkflowService } = require('../core/workflow-service');
 const { attachKnowledgeDepositionCandidates } = require('../core/knowledge-deposition');
 const { version } = require('../package.json');
+const { routeRequest } = require('../core/task-routing');
 
 const CAPABILITY_GROUPS = Object.freeze({
   analysis: ['offline-design-analysis', 'requirement-analyst'],
@@ -46,10 +47,12 @@ class FlowMindMCPServer {
     this.tasks = new Map();
     this.taskCounter = 0;
     this.taskStore = options.taskStore || new TaskStore(options.taskStoreOptions || {});
-    this.workflowService = options.workflowService || new WorkflowService({
-      workflowHistoryOptions: options.workflowHistoryOptions,
-      historyStore: options.workflowHistory
-    });
+    this.workflowService =
+      options.workflowService ||
+      new WorkflowService({
+        workflowHistoryOptions: options.workflowHistoryOptions,
+        historyStore: options.workflowHistory
+      });
     this.workflowHistory = this.workflowService.historyStore;
   }
 
@@ -171,6 +174,16 @@ class FlowMindMCPServer {
     });
 
     tools.push({
+      name: 'flowmind_route_request',
+      description: 'Preview natural-language skill matches and live readiness without executing a task',
+      inputSchema: {
+        type: 'object',
+        properties: { input: { type: 'string', description: 'Natural-language task request' } },
+        required: ['input']
+      }
+    });
+
+    tools.push({
       name: 'flowmind_preview_workflow',
       description: 'Dry-run a guarded follow-up workflow and return its approval token',
       inputSchema: {
@@ -281,7 +294,8 @@ class FlowMindMCPServer {
 
     tools.push({
       name: 'flowmind_offline_analyze',
-      description: 'Analyze local learning material, documents, and repository code without using an AI model or network service',
+      description:
+        'Analyze local learning material, documents, and repository code without using an AI model or network service',
       inputSchema: {
         type: 'object',
         properties: {
@@ -302,30 +316,36 @@ class FlowMindMCPServer {
       const directExecutionHint = ['log-audit', 'sls-log-audit'].includes(skill.name)
         ? 'Direct execution tool: use this for log queries instead of flowmind_process to avoid duplicate planning.'
         : null;
-      tools.push(attachOutputSchema({
-        name: `flowmind_skill_${skill.name}`,
-        description: [
-          skill.description || `Execute ${skill.name} skill`,
-          directExecutionHint,
-          capabilityTags.length > 0 ? `Capabilities: ${capabilityTags.join(', ')}` : null
-        ]
-          .filter(Boolean)
-          .join(' | '),
-        inputSchema: fullSkill.inputSchema || skill.inputSchema || {
-          type: 'object',
-          properties: {
-            input: {
-              type: 'string',
-              description: 'Input for the skill'
-            },
-            context: {
-              type: 'object',
-              description: 'Optional context'
-            }
+      tools.push(
+        attachOutputSchema(
+          {
+            name: `flowmind_skill_${skill.name}`,
+            description: [
+              skill.description || `Execute ${skill.name} skill`,
+              directExecutionHint,
+              capabilityTags.length > 0 ? `Capabilities: ${capabilityTags.join(', ')}` : null
+            ]
+              .filter(Boolean)
+              .join(' | '),
+            inputSchema: fullSkill.inputSchema ||
+              skill.inputSchema || {
+                type: 'object',
+                properties: {
+                  input: {
+                    type: 'string',
+                    description: 'Input for the skill'
+                  },
+                  context: {
+                    type: 'object',
+                    description: 'Optional context'
+                  }
+                },
+                required: ['input']
+              }
           },
-          required: ['input']
-        }
-      }, fullSkill.outputSchema || skill.outputSchema));
+          fullSkill.outputSchema || skill.outputSchema
+        )
+      );
     }
 
     return tools;
@@ -339,6 +359,9 @@ class FlowMindMCPServer {
 
   getCapabilityCatalog() {
     const skills = this.flowmind.skills.list();
+    const availability = new Map(
+      (this.flowmind.getSkillAvailability?.()?.skills || []).map((entry) => [entry.name, entry])
+    );
     const loadedNames = new Set(skills.map((skill) => skill.name));
     return Object.entries(CAPABILITY_GROUPS)
       .map(([capability, mappedSkills]) => ({
@@ -352,7 +375,11 @@ class FlowMindMCPServer {
               description: skill?.description || '',
               category: skill?.category || '',
               inputSchema: this.flowmind.skills.get(name)?.inputSchema || null,
-              outputSchema: this.flowmind.skills.get(name)?.outputSchema || null
+              outputSchema: this.flowmind.skills.get(name)?.outputSchema || null,
+              status: availability.get(name)?.status || 'unknown',
+              available: availability.get(name)?.available === true,
+              missingBindings: availability.get(name)?.missingBindings || [],
+              hint: availability.get(name)?.hint || null
             };
           })
       }))
@@ -879,9 +906,35 @@ class FlowMindMCPServer {
           }
         ]
       };
+    } else if (name === 'flowmind_route_request') {
+      const candidates = this.flowmind.buildAiSkillCandidates();
+      const availability = this.flowmind.getSkillAvailability().skills;
+      const matches = routeRequest(args.input, candidates, availability);
+      result = {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                input: args.input,
+                matches,
+                selected:
+                  matches[0]?.available && (matches.length === 1 || matches[0].score > matches[1].score)
+                    ? matches[0].name
+                    : null,
+                execution: 'not-started'
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
     } else if (name === 'flowmind_preview_workflow') {
       result = {
-        content: [{ type: 'text', text: JSON.stringify(this.workflowService.preview(args.chain || args.result || {}), null, 2) }]
+        content: [
+          { type: 'text', text: JSON.stringify(this.workflowService.preview(args.chain || args.result || {}), null, 2) }
+        ]
       };
     } else if (name === 'flowmind_execute_workflow') {
       const execution = await this.workflowService.execute(args.chain, {

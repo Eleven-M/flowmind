@@ -8,12 +8,12 @@ FlowMind turns common developer operations into skills: load local knowledge, qu
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub source](https://img.shields.io/badge/source-GitHub%20%28primary%29-181717?logo=github)](https://github.com/Eleven-M/flowmind)
-[![npm version (frozen)](https://img.shields.io/badge/npm-v2.3.1%20frozen-orange)](https://www.npmjs.com/package/flowmind)
+[![npm version](https://img.shields.io/npm/v/flowmind.svg)](https://www.npmjs.com/package/flowmind)
 [![npm downloads](https://img.shields.io/npm/dw/flowmind.svg)](https://www.npmjs.com/package/flowmind)
 
 [中文](README_CN.md) | [Integration](docs/integration-guide.md) | [Skills](docs/skills-catalog.md) | [Security](SECURITY.md) | [Changelog](CHANGELOG.md)
 
-> **Where development happens:** FlowMind is developed in the open on GitHub — this repository is the single source of truth. The npm `flowmind` package is a frozen snapshot (v2.3.1); new releases are published here first.
+> **Where development happens:** FlowMind is developed in the open on GitHub. npm releases are checked against the packed files before publication.
 
 </div>
 
@@ -29,7 +29,7 @@ cd flowmind && npm install && npm run build
 ./bin/flowmind.js doctor
 ```
 
-From npm (frozen snapshot v2.3.1):
+From npm:
 
 ```bash
 npm install -g flowmind
@@ -199,3 +199,7 @@ If `FLOWMIND_HOME` is not set, it uses your user home directory. Files that may 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Optional DingTalk console
+
+See [local setup and rollback](ding/README.md). Disabled by default.

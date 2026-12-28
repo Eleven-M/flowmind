@@ -230,7 +230,7 @@ FlowMind:
 ```json
 {
   "method": "connection_string",
-  "url": "mysql://user:pass@host:3306/db"
+  "url": "mysql://<user>@<host>:3306/db"
 }
 ```
 

@@ -8,12 +8,12 @@ FlowMind 把常用开发动作沉淀成 skill：加载本地知识、查询日�
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub source](https://img.shields.io/badge/source-GitHub%20%28primary%29-181717?logo=github)](https://github.com/Eleven-M/flowmind)
-[![npm version (frozen)](https://img.shields.io/badge/npm-v2.3.1%20frozen-orange)](https://www.npmjs.com/package/flowmind)
+[![npm version](https://img.shields.io/npm/v/flowmind.svg)](https://www.npmjs.com/package/flowmind)
 [![npm downloads](https://img.shields.io/npm/dw/flowmind.svg)](https://www.npmjs.com/package/flowmind)
 
 [English](README.md) | [集成指南](docs/integration-guide.zh-CN.md) | [技能目录](docs/skills-catalog.md) | [安全说明](SECURITY.md) | [更新记录](CHANGELOG.md)
 
-> **开发主场：** FlowMind 在 GitHub 开放开发，本仓库是唯一事实来源。npm 上的 `flowmind` 包为冻结快照（v2.3.1），新版本将优先发布在本仓库。
+> **开发主场：** FlowMind 在 GitHub 开放开发。npm 发布前会检查实际打包的文件。
 
 </div>
 
@@ -29,7 +29,7 @@ cd flowmind && npm install && npm run build
 ./bin/flowmind.js doctor
 ```
 
-从 npm 安装（冻结快照 v2.3.1）：
+从 npm 安装：
 
 ```bash
 npm install -g flowmind
@@ -203,3 +203,7 @@ FLOWMIND_HOME/.flowmind
 ## 许可证
 
 MIT，见 [LICENSE](LICENSE)。
+
+## 钉钉本机控制台
+
+可选预览功能，默认关闭。参阅 [安装与回退说明](ding/README.md)。
